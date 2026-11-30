@@ -1,3 +1,19 @@
+How it works (crossword_solver.py):
+
+It reads the grid and clues from a .json file or a standard .puz file. The .puz route needs pip install puzpy.
+It works out the numbering and the across and down slots from the grid.
+It asks Claude through the Anthropic API for several ranked candidate answers per clue, each of the right length.
+A backtracking search fills the grid, always taking the most constrained slot first and checking that crossing entries stay fillable. An optional --wordlist file serves as a fallback when a clue's candidates all clash.
+It prints the filled grid and can save the answers with --out.
+
+To run it:
+
+pip install anthropic
+export ANTHROPIC_API_KEY=...
+python crossword_solver.py puzzle.json --per-clue 8 --out answers.json
+
+# ----------------------------------------------------------------
+
 Solve these crossword clues. For each, give up to 8 candidate answers of EXACTLY the stated length, best guess first, letters only, uppercase, no spaces. Reply with only a JSON object mapping the clue id like "12A" to a list of strings.
 
 1A (4 letters): Cannes canful
