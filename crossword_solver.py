@@ -79,9 +79,34 @@ def load_puzzle(path):
     clues.update({(int(n), "D"): t for n, t in data["down"].items()})
     return data["grid"], clues
 
+def candidates_path(puzzle_path):
+    """<this script's directory>/<puzzle name>_candidates.json"""
+    stem = os.path.splitext(os.path.basename(puzzle_path))[0]
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{stem}_candidates.json")
+
+
+def normalize_candidates(slots, raw):
+    """Turn {"12A": [...]} into {(12, 'A'): [WORDS]}, keeping only right-length words."""
+    out = {}
+    for (n, d), cells in slots.items():
+        words = []
+        for w in raw.get(f"{n}{d}", []):
+            w = re.sub(r"[^A-Z]", "", str(w).upper())
+            if len(w) == len(cells) and w not in words:
+                words.append(w)
+        out[(n, d)] = words
+    return out
 
 # ------------------------------------------------------------ candidate source
-def llm_candidates(slots, clues, per_clue, model):
+def llm_candidates(slots, clues, per_clue, model, puzzle_path):
+    """Return {slot: [WORDS]}: from the saved candidates file if it exists,
+    otherwise by asking Claude (and then saving the result to that file)."""
+    cand_path = candidates_path(puzzle_path)
+    if os.path.exists(cand_path):
+        print(f"Loading candidates from {cand_path} (skipping Anthropic call)")
+        with open(cand_path) as f:
+            return normalize_candidates(slots, json.load(f))
+
     """Ask Claude for ranked candidate answers; returns {slot: [WORDS]}."""
     import anthropic
 
@@ -212,7 +237,17 @@ def main():
         sys.exit(f"No clue text for slots: {missing}")
 
     print(f"{len(slots)} entries; asking {args.model} for candidates...")
-    cands = llm_candidates(slots, clues, args.per_clue, args.model)
+    cands = llm_candidates(slots, clues, args.per_clue, args.model, args.puzzle)
+
+    # Save the candidates next to this script as <puzzle name>_candidates.json
+    stem = os.path.splitext(os.path.basename(args.puzzle))[0]
+    cand_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"{stem}_candidates.json")
+    if not os.path.exists(cand_path):
+        with open(cand_path, "w") as f:
+            json.dump({f"{n}{d}": w for (n, d), w in sorted(cands.items(), key=lambda kv: (kv[0][1], kv[0][0]))},
+                      f, indent=2)
+        print(f"Candidates written to {cand_path}")
+
     wordlist = load_wordlist(args.wordlist)
 
     answers, cells = solve(grid, slots, cands, wordlist)
